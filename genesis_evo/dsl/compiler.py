@@ -756,7 +756,8 @@ class _CausalConv1DOp(nn.Module):
         h = self.norm(x).float().transpose(1, 2)
         prefix = torch.zeros(B, D, self.k - 1, device=x.device, dtype=torch.float32) if state is None else state.to(device=x.device, dtype=torch.float32)
         padded = torch.cat([prefix, h], dim=-1)
-        y = F.conv1d(padded, self.conv.weight.float(), self.conv.bias.float(), groups=D)
+        windows = padded.unfold(2, self.k, 1)
+        y = (windows * self.conv.weight.squeeze(1).float().unsqueeze(0).unsqueeze(2)).sum(dim=-1) + self.conv.bias.float().view(1, D, 1)
         return y.transpose(1, 2).contiguous().to(x.dtype), padded[:, :, -(self.k - 1):].contiguous()
     def step(self, xs_t, state=None):
         x_t = xs_t[0]

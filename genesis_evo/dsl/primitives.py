@@ -374,9 +374,12 @@ class CausalConv1DOp(AlienPrimitive):
         else:
             prefix = state.to(device=x.device, dtype=acc)
         padded = torch.cat([prefix, h], dim=-1)  # [B, D, k - 1 + T]
-        w = self.conv.weight.to(acc)
-        b = self.conv.bias.to(acc)
-        y = F.conv1d(padded, w, b, groups=D)  # [B, D, T]
+        w = self.conv.weight.to(acc)  # [D, 1, k]
+        b = self.conv.bias.to(acc)    # [D]
+        # Pure native unfold avoids cuDNN depthwise-conv stream/workspace hazards on T4
+        # and is faster than cuDNN dispatch for micro widths (D<=64, k<=8).
+        windows = padded.unfold(2, self.k, 1)  # [B, D, T, k]
+        y = (windows * w.squeeze(1).unsqueeze(0).unsqueeze(2)).sum(dim=-1) + b.view(1, D, 1)
         next_state = padded[:, :, -(self.k - 1) :].contiguous()
         return y.transpose(1, 2).contiguous().to(x.dtype), next_state
 

@@ -99,7 +99,7 @@ class EvalConfig:
     stage2_lm_steps: int = 800
     stage2_seq_len: int = 256
     use_amp_fp16: bool = True
-    num_streams: int = 2
+    num_streams: int = 1
     muon_lr: float = 0.03
     adam_lr: float = 1e-2
     weight_decay: float = 0.01
@@ -584,7 +584,7 @@ class ArenaEvaluator:
         else:
             _ = model(xb)
         if self.device.type == "cuda":
-            torch.cuda.synchronize(self.device)
+            torch.cuda.current_stream(self.device).synchronize()
 
         t0 = time.perf_counter()
         for _ in range(iters):
@@ -594,7 +594,7 @@ class ArenaEvaluator:
             else:
                 _ = model(xb)
         if self.device.type == "cuda":
-            torch.cuda.synchronize(self.device)
+            torch.cuda.current_stream(self.device).synchronize()
         dt = max(time.perf_counter() - t0, 1e-6)
         return float((iters * batch_size * seq_len) / dt)
 
@@ -868,37 +868,57 @@ class ArenaEvaluator:
         parity_steps = cfg.stage2_parity_steps if is_stage2 else cfg.stage1_parity_steps
         mqar_steps = cfg.stage2_mqar_steps if is_stage2 else cfg.stage1_mqar_steps
 
-        # 1. Byte-Level Language Modeling
-        lm_ok = self._train_lm(model, steps=lm_steps, batch_size=lm_bs, seq_len=lm_seq, seed=seed_base)
-        if lm_ok:
-            val_bpb, osc_idx = self._eval_lm_split(
-                model, "val", batch_size=lm_bs, seq_len=lm_seq, num_batches=eval_batches, seed=seed_base + 11
+        try:
+            # 1. Byte-Level Language Modeling
+            lm_ok = self._train_lm(model, steps=lm_steps, batch_size=lm_bs, seq_len=lm_seq, seed=seed_base)
+            if lm_ok:
+                val_bpb, osc_idx = self._eval_lm_split(
+                    model, "val", batch_size=lm_bs, seq_len=lm_seq, num_batches=eval_batches, seed=seed_base + 11
+                )
+                throughput_bps = self._measure_throughput(model, batch_size=min(lm_bs, 32), seq_len=lm_seq)
+            else:
+                val_bpb, osc_idx, throughput_bps = 8.0, 0.0, 0.0
+
+            ood_bpb = 8.0
+            blimp_acc = 0.0
+            streaming_diff = 0.0
+            if is_stage2 and lm_ok:
+                ood_bpb, _ = self._eval_lm_split(
+                    model, "ood_val", batch_size=lm_bs, seq_len=lm_seq, num_batches=eval_batches, seed=seed_base + 23
+                )
+                blimp_acc = self._eval_blimp(model)
+                streaming_diff = self._check_streaming_equivalence(model, seq_len=32)
+
+            # 2. OOD Running-XOR Parity Probe (fresh init)
+            model.load_state_dict(init_sd)
+            parity_id, parity_ood = self._train_and_eval_parity(
+                model, steps=parity_steps, batch_size=cfg.stage1_batch_size, seed=seed_base + 37
             )
-            throughput_bps = self._measure_throughput(model, batch_size=min(lm_bs, 32), seq_len=lm_seq)
-        else:
-            val_bpb, osc_idx, throughput_bps = 8.0, 0.0, 0.0
 
-        ood_bpb = 8.0
-        blimp_acc = 0.0
-        streaming_diff = 0.0
-        if is_stage2 and lm_ok:
-            ood_bpb, _ = self._eval_lm_split(
-                model, "ood_val", batch_size=lm_bs, seq_len=lm_seq, num_batches=eval_batches, seed=seed_base + 23
+            # 3. Byte MQAR Probe (fresh init)
+            model.load_state_dict(init_sd)
+            mqar_acc = self._train_and_eval_mqar(
+                model, steps=mqar_steps, batch_size=cfg.stage1_batch_size, seed=seed_base + 53
             )
-            blimp_acc = self._eval_blimp(model)
-            streaming_diff = self._check_streaming_equivalence(model, seq_len=32)
-
-        # 2. OOD Running-XOR Parity Probe (fresh init)
-        model.load_state_dict(init_sd)
-        parity_id, parity_ood = self._train_and_eval_parity(
-            model, steps=parity_steps, batch_size=cfg.stage1_batch_size, seed=seed_base + 37
-        )
-
-        # 3. Byte MQAR Probe (fresh init)
-        model.load_state_dict(init_sd)
-        mqar_acc = self._train_and_eval_mqar(
-            model, steps=mqar_steps, batch_size=cfg.stage1_batch_size, seed=seed_base + 53
-        )
+        except Exception as exc:
+            model.zero_grad(set_to_none=True)
+            if self.device.type == "cuda":
+                try:
+                    torch.cuda.empty_cache()
+                except Exception:
+                    pass
+            return EvalResult(
+                genome_id=model_id,
+                stage_reached=0,
+                passed_stage0=False,
+                fail_reason=f"stage_runtime_error: {type(exc).__name__}: {exc}",
+                param_count=param_count,
+                d_model=d_m,
+                n_heads=n_h,
+                state_kb=state_kb,
+                behavior=base_behavior,
+                elapsed_s=time.perf_counter() - t0,
+            )
 
         fitness = compute_fitness(val_bpb, parity_ood, mqar_acc, zlib_val_bpb=self.datasets.zlib_val_bpb)
         algo_tier = compute_algo_tier(parity_ood, mqar_acc)
