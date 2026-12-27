@@ -1,5 +1,7 @@
 # Genesis-Evo
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/danasur579-spec/genesis-evo/blob/main/notebooks/genesis_evo_t4_colab.ipynb)
+
 Tabula Rasa Quality-Diversity evolution of micro-scale (`~22.5K` parameters, byte-level `V = 256`) neural language models, powered by custom NVIDIA T4 (`sm_75`) CUDA C++ kernels and an anti-cheat multi-fidelity evaluation arena.
 
 ## Highlights
@@ -49,7 +51,7 @@ pip install --no-build-isolation --no-deps -e .
 
 ### Google Colab (NVIDIA T4)
 
-Open [`notebooks/genesis_evo_t4_colab.ipynb`](notebooks/genesis_evo_t4_colab.ipynb) on a **T4 GPU** runtime. For private repository access, add a read-only GitHub Personal Access Token as a Colab Secret named `GITHUB_TOKEN` (the notebook uses it only for the initial clone and immediately resets `origin` so no token remains on disk). The notebook JIT-compiles the `sm_75` CUDA C++ kernels, verifies numerical accuracy and speedup, benchmarks all 4 baselines, runs 100%-blind 3-island MAP-Elites evolution with automatic checkpoint resume (and optional Google Drive persistence), and generates autopsy exports and plots.
+Open [`notebooks/genesis_evo_t4_colab.ipynb`](https://colab.research.google.com/github/danasur579-spec/genesis-evo/blob/main/notebooks/genesis_evo_t4_colab.ipynb) on a **T4 GPU** runtime and run all cells — no token or manual setup required. The notebook clones the repository, JIT-compiles the `sm_75` CUDA C++ kernels, verifies numerical accuracy and speedup, benchmarks all 4 baselines, runs 100%-blind 3-island MAP-Elites evolution with automatic checkpoint resume (and optional Google Drive persistence), and generates autopsy exports and plots.
 
 ### Minimal Python API
 
