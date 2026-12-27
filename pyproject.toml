@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "genesis-evo"
+version = "0.1.0"
+description = "Tabula Rasa Quality-Diversity evolution of micro-scale byte-level neural architectures with custom CUDA kernels."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+dependencies = [
+    "torch>=2.1.0",
+    "numpy>=1.24.0",
+    "matplotlib>=3.7.0",
+    "ninja>=1.11.0",
+]
+
+[project.optional-dependencies]
+datasets = [
+    "datasets>=2.14.0",
+]
+dev = [
+    "pytest>=7.4.0",
+    "datasets>=2.14.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["genesis_evo*"]
+
+[tool.setuptools.package-data]
+genesis_evo = [
+    "kernels/cuda_src/*.cu",
+    "kernels/cuda_src/*.cuh",
+    "kernels/cuda_src/*.h",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v"

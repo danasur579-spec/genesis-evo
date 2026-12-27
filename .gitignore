@@ -1,0 +1,39 @@
+# Python environments & caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Packaging & builds
+build/
+dist/
+*.egg-info/
+.eggs/
+*.so
+*.o
+*.a
+*.out
+
+# CUDA JIT & compiled test binaries
+torch_extensions/
+cuda_build/
+tests/test_cuda_math_cpp
+
+# Experiment outputs & checkpoints
+evo_checkpoint*.json
+*.json.tmp
+autopsy_out/
+outputs/
+checkpoints/
+runs/
+
+# Notebooks & OS artifacts
+.ipynb_checkpoints/
+.DS_Store
+*.swp
+*.swo
